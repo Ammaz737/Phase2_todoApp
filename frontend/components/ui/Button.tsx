@@ -27,6 +27,11 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       children,
       className = '',
       disabled,
+      onAnimationStart,
+      onAnimationEnd,
+      onDragStart,
+      onDragEnd,
+      onDrag,
       ...props
     },
     ref

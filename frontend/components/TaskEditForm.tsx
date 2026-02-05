@@ -82,7 +82,7 @@ export function TaskEditForm({ task, onSave, onCancel }: TaskEditFormProps) {
         updates.title = title.trim();
       }
       if (description.trim() !== (task.description || '')) {
-        updates.description = description.trim() || null;
+        updates.description = description.trim() || undefined;
       }
 
       // Only call API if there are changes
