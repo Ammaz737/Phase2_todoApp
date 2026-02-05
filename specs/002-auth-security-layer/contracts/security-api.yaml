@@ -1,0 +1,291 @@
+openapi: 3.0.3
+info:
+  title: Todo App - Security API
+  description: |
+    Authentication and authorization endpoints for the Todo Full-Stack Web Application.
+    All protected endpoints require a valid JWT token in the Authorization header.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local development
+  - url: https://api.todoapp.example.com/api/v1
+    description: Production
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT token from Better Auth.
+
+        Token payload structure:
+        - sub: User ID (UUID)
+        - email: User email
+        - iat: Issued at timestamp
+        - exp: Expiration timestamp
+
+  schemas:
+    TokenPayload:
+      type: object
+      description: Decoded JWT token payload
+      properties:
+        sub:
+          type: string
+          format: uuid
+          description: User ID (subject claim)
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        email:
+          type: string
+          format: email
+          description: User's email address
+          example: "user@example.com"
+        iat:
+          type: integer
+          description: Issued at timestamp (Unix epoch)
+          example: 1707177600
+        exp:
+          type: integer
+          description: Expiration timestamp (Unix epoch)
+          example: 1707264000
+      required:
+        - sub
+        - email
+        - iat
+        - exp
+
+    ErrorResponse:
+      type: object
+      description: Standardized error response
+      properties:
+        detail:
+          type: string
+          description: Human-readable error message
+          example: "Authentication required"
+        code:
+          type: string
+          description: Machine-readable error code
+          example: "UNAUTHORIZED"
+      required:
+        - detail
+        - code
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid authentication token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missing:
+              summary: No token provided
+              value:
+                detail: "Authentication required"
+                code: "UNAUTHORIZED"
+            invalid:
+              summary: Malformed token
+              value:
+                detail: "Invalid or malformed token"
+                code: "TOKEN_INVALID"
+            expired:
+              summary: Token expired
+              value:
+                detail: "Token has expired"
+                code: "TOKEN_EXPIRED"
+            signature:
+              summary: Invalid signature
+              value:
+                detail: "Token signature verification failed"
+                code: "TOKEN_SIGNATURE_INVALID"
+
+    Forbidden:
+      description: User does not have permission to access this resource
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            ownership:
+              summary: User ID mismatch
+              value:
+                detail: "You do not have permission to access this resource"
+                code: "OWNERSHIP_MISMATCH"
+
+  parameters:
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: |
+        UUID of the user. Must match the 'sub' claim in the JWT token.
+        Requests with mismatched user_id return 403 Forbidden.
+      schema:
+        type: string
+        format: uuid
+        example: "550e8400-e29b-41d4-a716-446655440000"
+
+security:
+  - BearerAuth: []
+
+paths:
+  /users/{user_id}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+
+    get:
+      summary: List all tasks for a user
+      description: |
+        Returns all tasks owned by the specified user.
+
+        **Security Requirements:**
+        - Valid JWT token required
+        - Token user_id must match path user_id
+      tags:
+        - Tasks
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tasks:
+                    type: array
+                    items:
+                      type: object
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    post:
+      summary: Create a new task
+      description: |
+        Creates a new task for the specified user.
+
+        **Security Requirements:**
+        - Valid JWT token required
+        - Token user_id must match path user_id
+      tags:
+        - Tasks
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+              required:
+                - title
+      responses:
+        '201':
+          description: Task created
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/{user_id}/tasks/{task_id}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    get:
+      summary: Get a specific task
+      description: |
+        Returns details of a specific task.
+
+        **Security Requirements:**
+        - Valid JWT token required
+        - Token user_id must match path user_id
+        - Returns 404 for tasks not owned by user (prevents enumeration)
+      tags:
+        - Tasks
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Task details
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Task not found
+
+    put:
+      summary: Update a task
+      tags:
+        - Tasks
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Task updated
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Task not found
+
+    delete:
+      summary: Delete a task
+      tags:
+        - Tasks
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Task deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Task not found
+
+  /users/{user_id}/tasks/{task_id}/complete:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    patch:
+      summary: Toggle task completion status
+      tags:
+        - Tasks
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Task completion toggled
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Task not found
